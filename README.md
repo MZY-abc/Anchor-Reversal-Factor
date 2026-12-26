@@ -51,10 +51,10 @@ Under the report's convention, only the full-day suspension value of `trade_stat
 
 ### Price Adjustment and Continuity Checks
 
-To remove price gaps caused by ex-rights and ex-dividend events, this study uses back-adjusted prices for factor and return calculations. Let $close_{i,t}$ be the unadjusted closing price of stock $i$ on trading day $t$, and $adjfactor_{i,t}$ its adjustment factor. The back-adjusted closing price is
+To remove price gaps caused by ex-rights and ex-dividend events, this study uses back-adjusted prices for factor and return calculations. Let $C_{i,t}$ be the unadjusted closing price of stock $i$ on trading day $t$, and let $A_{i,t}$ be its adjustment factor. The back-adjusted closing price is
 
 $$
-close\_adj_{i,t} = close_{i,t} \times adjfactor_{i,t}.
+P^{adj}_{i,t} = C_{i,t} \times A_{i,t}.
 $$
 
 All adjustment factors are positive, ranging from 0.9801 to 6471.2775. To test the effectiveness of price adjustment, the study compares the number of extreme observations in unadjusted and adjusted returns, where the absolute return exceeds 0.21:
@@ -72,18 +72,18 @@ On this basis, the study adopts a unified convention: factor and return calculat
 
 A magnitude and sign check of the numeric fields in the indicator table gives the following results: `close` ranges from 0.25 to 917.02 yuan; `adjfactor` from 0.9801 to 6471.2775; `free_float_shares` from 1,780 to 1,819,047.1763 ten-thousand shares; and `mkt_freeshares` from 341,940,000 to 204,353,910,000 yuan. All of these fields are greater than zero.
 
-For the price-to-book ratio and its derived field: `pb_lf` has 722 negative rows involving four stocks, mainly because of negative net assets. The book-to-market ratio is defined only when the price-to-book ratio is positive:
+For the price-to-book ratio and its derived field: `pb_lf` has 722 negative rows involving four stocks, mainly because of negative net assets. The book-to-market ratio $BP_{i,t}$ is defined only when the price-to-book ratio $PB_{i,t}$ is positive:
 
 $$
-bp\_lf_{i,t} = \frac{1}{pb\_lf_{i,t}}, \quad pb\_lf_{i,t} > 0,
+BP_{i,t} = \frac{1}{PB_{i,t}}, \quad PB_{i,t} > 0,
 $$
 
 and is left null otherwise. `west_netprofit_FY1` has 14,279 negative rows, corresponding to analysts' forecasts of losses; these are retained. Its 168,950 missing rows (missing rate 16.70%) arise from insufficient analyst coverage and are systematic missing values, which must not be filled with zero.
 
-The market-cap unit consistency check is based on the formula
+Let $MV_{i,t}$ denote free-float market capitalization and $N^{free}_{i,t}$ the number of free-float shares. The market-cap unit consistency check is based on the formula
 
 $$
-mkt\_freeshares_{i,t} \approx free\_float\_shares_{i,t} \times close_{i,t} \times 10000.
+MV_{i,t} \approx N^{free}_{i,t} \times C_{i,t} \times 10000.
 $$
 
 Except for `689009.SH` (Ninebot-WD, a CDR), all samples satisfy this relationship. This stock has 866 mismatched rows, with a market-cap ratio of exactly 10, reflecting a different unit-conversion relationship between its free-float shares and CDR price. The treatment keeps the original `mkt_freeshares` value and does not recompute the stock's market value as `free_float_shares × close`.
@@ -114,14 +114,15 @@ Derived fields are calculated as follows:
 
 $$
 \begin{aligned}
-close\_adj &= close \times adjfactor, \\
-bp\_lf &= \frac{1}{pb\_lf}\quad (pb\_lf > 0), \\
-ln\_free\_float\_mv &= \ln(mkt\_freeshares)\quad (mkt\_freeshares > 0), \\
-is\_suspended &= \mathbf{1}\{\text{full-day suspension}\}, \\
-is\_st &= \mathbf{1}\{\text{listed on the risk-warning list on that date}\}, \\
-in\_csi500 &= 1.
+P^{adj}_{i,t} &= C_{i,t} \times A_{i,t}, \\
+BP_{i,t} &= \frac{1}{PB_{i,t}}\quad (PB_{i,t} > 0), \\
+I^{susp}_{i,t} &= \mathbf{1}\{\text{full-day suspension}\}, \\
+I^{ST}_{i,t} &= \mathbf{1}\{\text{listed on the risk-warning list on that date}\}, \\
+I^{CSI500}_{i,t} &= 1.
 \end{aligned}
 $$
+
+Here $MV_{i,t}$ is free-float market capitalization, and $\ln MV_{i,t}$ is its natural logarithm. In code these derived fields are `close_adj`, `bp_lf`, `ln_free_float_mv`, `is_suspended`, `is_st`, and `in_csi500`.
 
 ### Missing Values After Cleaning
 
@@ -167,7 +168,7 @@ $$
 The baseline anchored reversal factor is defined as
 
 $$
-factor\_anchor\_raw_{i,T} = \frac{P_{i,T}}{P^{anchor}_{i,T}} - 1.
+F^{\mathrm{raw}}_{i,T} = \frac{P_{i,T}}{P^{anchor}_{i,T}} - 1.
 $$
 
 A smaller factor value means the current price is closer to its recent low, which the report interprets as closer to a buying point and more bullish going forward. A larger factor value means the current price is closer to its recent high, interpreted as closer to a selling point and more bearish. Accordingly, subsequent groups are ranked from smallest to largest factor value, and the smallest group is the "expected-up portfolio".
@@ -185,7 +186,7 @@ A reversal factor implicitly assumes that prices tend to mean-revert after a dec
 Specifically, a cross-sectional ordinary least squares regression is run on each trading day:
 
 $$
-factor\_vol\_adj_{i,t} = \alpha_t
+F^{\mathrm{vol}}_{i,t} = \alpha_t
 + \beta_t \ln MV_{i,t}
 + \sum_{k} \gamma_{k,t} Industry_{k,i,t}
 + \delta_t BP_{i,t}
@@ -216,7 +217,7 @@ $$
 The volatility-adjusted factor is then
 
 $$
-factor\_vol\_adj_{i,T} = factor\_anchor\_raw_{i,T} \times \sigma_{i,T}.
+F^{\mathrm{vol}}_{i,T} = F^{\mathrm{raw}}_{i,T} \times \sigma_{i,T}.
 $$
 
 This adjustment amplifies the absolute magnitude of the factor for high-volatility stocks, making them more likely to enter the "expected-up portfolio" or the "expected-down portfolio".
@@ -228,15 +229,15 @@ In the code, this step is implemented by `build_vol_adj_factor`: it first applie
 `Factor construction.py` combines factor enhancement and factor preprocessing in a single pipeline. The final factor is generated in the following order:
 
 $$
-factor\_anchor\_raw
+F^{\mathrm{raw}}
 \;\longrightarrow\;
-factor\_vol\_adj
+F^{\mathrm{vol}}
 \;\longrightarrow\;
-factor\_winsor
+F^{\mathrm{winsor}}
 \;\longrightarrow\;
-factor\_z
+Z
 \;\longrightarrow\;
-factor\_final.
+F^{\mathrm{final}}.
 $$
 
 ### Cross-sectional Winsorization
@@ -244,20 +245,20 @@ $$
 For each trading day, `factor_vol_adj` is winsorized at the 1st and 99th percentiles of the cross-section:
 
 $$
-factor\_winsor_{i,t} = \min\left(\max\left(factor\_vol\_adj_{i,t}, Q_{1\%}\right), Q_{99\%}\right).
+F^{\mathrm{winsor}}_{i,t} = \min\left(\max\left(F^{\mathrm{vol}}_{i,t}, Q^{low}_t\right), Q^{high}_t\right).
 $$
 
-Here $Q_{1\%}$ and $Q_{99\%}$ are the daily cross-sectional 1st and 99th percentiles. Winsorization limits the influence of extreme values on standardization and the subsequent regression. The code implements it in `add_winsor` by grouping on `trade_date` and using `clip`; the step does not delete observations and only compresses extreme values.
+Here $Q^{low}_t$ and $Q^{high}_t$ are the daily cross-sectional 1st and 99th percentiles. Winsorization limits the influence of extreme values on standardization and the subsequent regression. The code implements it in `add_winsor` by grouping on `trade_date` and using `clip`; the step does not delete observations and only compresses extreme values.
 
 ### Cross-sectional Standardization
 
 Within each trading day, the winsorized factor is standardized using a z-score:
 
 $$
-factor\_z_{i,t} = \frac{factor\_winsor_{i,t} - \mu_t}{\sigma^{cross}_t},
+Z_{i,t} = \frac{F^{\mathrm{winsor}}_{i,t} - \mu_t}{\sigma^{\mathrm{cross}}_t},
 $$
 
-where $\mu_t$ and $\sigma^{cross}_t$ are the daily cross-sectional mean and standard deviation (`ddof=0`). After standardization, each daily factor has a mean of 0 and standard deviation of 1, which facilitates subsequent regression and multi-factor combination. The code implements this step in `add_zscore`.
+where $\mu_t$ and $\sigma^{\mathrm{cross}}_t$ are the daily cross-sectional mean and standard deviation (`ddof=0`). After standardization, each daily factor has a mean of 0 and standard deviation of 1, which facilitates subsequent regression and multi-factor combination. The code implements this step in `add_zscore`.
 
 ### Cross-sectional Neutralization
 
@@ -453,7 +454,7 @@ $$
 RankIC (rank-correlation information coefficient) measures the consistency between the factor ranking on each signal date and the next-period return ranking. `backtest.ipynb` defines the signal variable as
 
 $$
-signal_{i,t} = -\,factor\_final_{i,t},
+signal_{i,t} = -\,F^{\mathrm{final}}_{i,t},
 $$
 
 because the report specifies that smaller factor values are more bullish; only after taking the negative sign does a positive RankIC mean the factor is effective. For each signal date $t$, it is computed among the candidate stocks of that day (non-ST, non-missing factor, and future return available):
